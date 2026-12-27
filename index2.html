@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="군 수색대가 안개 마을에서 선발대를 찾는 공포 방탈출 웹게임. 방을 조사하고 퍼즐을 풀어 귀신을 지목해 탈출한다.">
+<title>로미오 포인트 · 프로젝트 셜록</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#0c0a0a;--bone:#d9d2c3;--rust:#8a1f1f;--gold:#b8975a;--mute:#7b7470}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--bone);font-family:"Noto Serif KR",serif;line-height:1.75;min-height:100vh;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px calc(env(safe-area-inset-bottom,0px) + 24px);transition:filter .12s,background .3s}
+body.flick{filter:brightness(2.2) contrast(1.3)}
+body.red{background:#3a0505}
+h1{font-size:22px;font-weight:700;margin:8px 0 2px}
+h2{font-size:16px;font-weight:700;margin:20px 0 6px;border-bottom:1px solid #2a2423;padding-bottom:4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+.card{border-left:2px solid var(--gold);padding:8px 14px;margin:8px 0;background:rgba(255,255,255,.02)}
+.card.locked{border-left-color:#333;color:var(--mute)}
+.card.conf{border-left-color:var(--rust)}
+button{font:inherit;background:transparent;color:var(--bone);border:1px solid var(--gold);padding:10px 14px;margin:4px 6px 4px 0;cursor:pointer;min-height:44px}
+button.on{background:var(--gold);color:#0c0a0a}
+button:disabled{border-color:#333;color:#555;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input{font:inherit;background:transparent;color:var(--bone);border:1px solid var(--gold);padding:8px;width:120px;min-height:44px;letter-spacing:.2em}
+.row{display:flex;flex-wrap:wrap;align-items:center}
+.tag{font-size:12px;color:var(--mute)}
+.qrbox{display:flex;flex-direction:column;align-items:center;margin:12px 0}
+.qrbox div#qr{background:#f2ead8;padding:10px}
+.code{font-size:26px;letter-spacing:.3em;margin-top:10px}
+.scene{width:100%;max-width:520px;display:block;margin:10px 0;border:1px solid #2a2423}
+.hs rect{fill:transparent;stroke:var(--gold);stroke-dasharray:4 4;stroke-width:1.2}
+.hs text{fill:var(--gold);font-size:11px;font-family:"Noto Serif KR",serif}
+.hs{cursor:pointer}
+.hs.lock{cursor:default;opacity:.35}
+.hs.done rect{stroke:#555}
+.panel{border:1px solid #2a2423;padding:12px;margin-top:8px;min-height:60px}
+.admin{border:1px dashed var(--rust);padding:10px;margin-top:20px}
+.msg{color:var(--gold);margin:6px 0;min-height:24px}
+.log{font-size:13px;color:var(--mute);max-height:140px;overflow:auto;margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const NAMES = ['이도윤 소대장', '한서준 무전병', '오지안 의무병', '배상우 정찰병'];
+const ROOMS = {R1:'마을 입구 초소', R2:'본부 막사', R3:'제단 방', R4:'지하 숨김방'};
+const CLUES = {
+  C01:{room:'R1', text:'마지막 교신 시각은 02시 14분이다.', conf:'02시 41분이다.'},
+  C02:{room:'R1', text:'수색대 명단에 4명 전원이 기재되어 있다.'},
+  C03:{room:'R2', text:'발자국은 동쪽 제단 방면으로 이어진다.', conf:'발자국은 서쪽 능선 방면으로 이어진다.'},
+  C04:{room:'R2', text:'선발대 마지막 보고: "4명 확인".', conf:'선발대 마지막 보고: "3명 확인".'},
+  C05:{room:'R2', text:'응급처치 기록은 1건이며 시신 확인 기록은 없다.'},
+  C06:{room:'R3', text:'제단 의식 기록: 촛불 세 개를 켜야 의식이 완성된다.', conf:'제단 의식 기록: 촛불 두 개를 켜야 의식이 완성된다.'},
+  C07:{room:'R3', text:'정찰병 수첩 일부: 선발대 소속이라고 적혀 있다.'},
+  C08:{room:'R3', text:'무전 녹음: 선발대 이름이 세 번 호출된다.'},
+  C09:{room:'R4', text:'빙의 경위 보고서: 일부 기록이 지워져 있다.'},
+  C10:{room:'R4', text:'최종 명단 대조표: 실제 인원과 기록을 대조한다.'}
+};
+const HS = {
+  R1:[{id:'radio', x:60, y:100, w:80, h:70, t:'무전기', c:'C01'}, {id:'board', x:210, y:30, w:90, h:70, t:'명단 게시판', c:'C02'}],
+  R2:[{id:'map', x:20, y:40, w:120, h:90, t:'지도', p:'map'}, {id:'report', x:170, y:50, w:70, h:60, t:'보고서', c:'C04'}, {id:'med', x:250, y:120, w:60, h:55, t:'구급함', c:'C05'}],
+  R3:[{id:'altar', x:100, y:70, w:130, h:110, t:'제단', p:'candle'}, {id:'note', x:15, y:150, w:70, h:40, t:'수첩', c:'C07'}, {id:'tape', x:230, y:30, w:75, h:55, t:'녹음기', c:'C08'}],
+  R4:[{id:'safe', x:110, y:55, w:100, h:100, t:'금고', p:'safe'}]
+};
+const PRO = ['1972년 가을. 로미오 포인트로 선발대가 먼저 들어갔다.', '그리고 교신이 끊겼다.', '본부는 수색대를 보냈다. 당신들이다.', '마을 입구의 무전기는 아직 켜져 있다. 안개는 걷히지 않는다.'];
+
+let G = {scr:'lobby', code:mkCode(), joined:0, admin:false, n:0, chars:[], ghost:-1, me:0, vic:{}, got:[], phase:1, room:'R1', pz:null, pzMsg:'', cands:[false,false,false,false], pre:0, ended:null, log:[]};
+let AC = null;
+
+function mkCode(){ const s='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r=''; for(let i=0;i<5;i++) r+=s[Math.floor(Math.random()*s.length)]; return r; }
+function addLog(t){ G.log.unshift(t); }
+
+function startGame(n){
+  const order = [0,1,2,3].sort(() => Math.random() - .5);
+  G.n = n;
+  G.chars = order.slice(0, n);
+  G.ghost = n === 4 ? G.chars[Math.floor(Math.random()*4)] : order[3];
+  const players = G.chars.filter(c => c !== G.ghost);
+  G.vic = {};
+  for (const k in CLUES) if (CLUES[k].conf) G.vic[k] = players[Math.floor(Math.random()*players.length)];
+  G.me = G.chars[0];
+  G.got = []; G.phase = 1; G.room = 'R1'; G.pz = null; G.pzMsg = ''; G.ended = null; G.log = [];
+  addLog(n === 3 ? '3명 진행. 빈 자리는 NPC가 맡고, NPC가 귀신입니다.' : '4명 진행. 귀신은 참가자 중 한 명입니다.');
+}
+function go(n){ startGame(n); G.scr = 'prologue'; G.pre = 0; render(); }
+function joinSim(){ if (G.joined >= 4) return; G.joined++; if (G.joined === 4) setTimeout(() => { if (G.scr === 'lobby') go(4); }, 800); render(); }
+
+function fx(kind){
+  const b = document.body;
+  if (kind === 'flick'){ b.classList.add('flick'); setTimeout(() => b.classList.remove('flick'), 250); }
+  if (kind === 'vib'){ if (navigator.vibrate) navigator.vibrate(200); else fx('flick'); }
+  if (kind === 'beep') tone(180, .8);
+  if (kind === 'scare'){ tone(90, 1.2); fx('vib'); }
+  if (kind === 'red'){ b.classList.add('red'); setTimeout(() => b.classList.remove('red'), 700); }
+}
+function tone(f, d){
+  try{
+    AC = AC || new AudioContext();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = .08;
+    o.connect(g).connect(AC.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime + d);
+    o.stop(AC.currentTime + d);
+  }catch(_){}
+}
+
+function txt(k, c){ const x = CLUES[k]; return (x.conf && G.vic[k] === c) ? x.conf : x.text; }
+function roomOk(r){
+  if (r === 'R1' || r === 'R2') return true;
+  if (r === 'R3') return G.phase >= 2;
+  return G.got.includes('C07') && G.got.includes('C08');
+}
+function hsLocked(h){
+  if (h.p === 'candle') return !(G.got.includes('C03') && G.got.includes('C04'));
+  if (h.id === 'radio' || h.id === 'board') return false;
+  return false;
+}
+function hsDone(h){
+  if (h.c) return G.got.includes(h.c);
+  if (h.p === 'map') return G.got.includes('C03');
+  if (h.p === 'candle') return G.got.includes('C06');
+  if (h.p === 'safe') return G.got.includes('C09');
+  return false;
+}
+
+function collect(k){
+  if (G.got.includes(k) || G.ended) return;
+  G.got.push(k);
+  addLog(`${k} 확보 · ${NAMES[G.me]}의 화면`);
+  if (k === 'C01') fx('flick');
+  if (k === 'C05') fx('vib');
+  if (k === 'C08') fx('beep');
+  if (CLUES[k].conf && G.vic[k] !== undefined) fx('vib');
+  if (G.phase === 1 && ['C01','C02','C03','C04','C05'].every(x => G.got.includes(x))){
+    G.phase = 2; fx('scare');
+    addLog('출입문이 닫혔다. 제단 방이 열렸다. 이 안에 씌어 있는 자가 있다.');
+  }
+  if (G.got.includes('C07') && G.got.includes('C08') && !G.log.some(t => t.includes('지하 숨김방'))){
+    fx('red'); addLog('지하 숨김방이 열렸다.');
+  }
+  render();
+}
+function hit(h){
+  if (hsLocked(h)) return;
+  G.pz = h.p || null; G.pzMsg = '';
+  if (h.c){
+    collect(h.c);
+    G.pzMsg = txt(h.c, G.me);
+    render();
+  } else {
+    render();
+  }
+}
+function mapAns(i){
+  if (i === 1){ collect('C03'); G.pzMsg = txt('C03', G.me); }
+  else { G.pzMsg = '발자국이 그 길에서 끊긴다. 다른 길이다.'; }
+  render();
+}
+function toggleCand(i){ G.cands[i] = !G.cands[i]; render(); }
+function candleAns(){
+  const on = G.cands.map((v,i) => v ? i : -1).filter(i => i >= 0).join(',');
+  if (on === '0,1,3'){ collect('C06'); G.pzMsg = txt('C06', G.me); }
+  else G.pzMsg = '촛불 배치가 의식과 맞지 않는다.';
+  render();
+}
+function safeAns(){
+  const v = (document.getElementById('code')||{}).value || '';
+  if (v === '0214'){ collect('C09'); collect('C10'); G.pzMsg = txt('C09', G.me) + ' ' + txt('C10', G.me); }
+  else G.pzMsg = '숫자가 맞지 않는다.';
+  render();
+}
+function accuse(i){
+  if (G.ended) return;
+  const ok = i === G.ghost;
+  G.ended = ok ? 'escape' : 'bad';
+  fx('scare');
+  setTimeout(() => { fx(ok ? 'flick' : 'red'); }, 700);
+  G.scr = 'end'; render();
+}
+
+function drawQR(){
+  const el = document.getElementById('qr');
+  if (!el) return;
+  try{
+    new QRCode(el, {text: location.href.split('?')[0] + '?join=' + G.code, width:160, height:160});
+  }catch(e){ el.textContent = 'QR을 불러오지 못했습니다.'; }
+}
+
+function lobby(){
+  const slots = [0,1,2,3].map(i => `<div class="card ${i < G.joined ? '' : 'locked'}">${i < G.joined ? '참가자 ' + (i+1) : '빈 자리'}</div>`).join('');
+  return `<h1>로미오 포인트</h1>
+    <p class="sub">호스트 화면 · 참가자를 기다리는 중</p>
+    <div class="qrbox"><div id="qr"></div><div class="code">${G.code}</div></div>
+    <div class="tag">참가자는 QR을 스캔합니다. 이 빌드는 접속을 시뮬레이션합니다.</div>
+    <h2>접속 ${G.joined}/4</h2>${slots}
+    <div class="row">
+      ${G.joined >= 3 && G.joined < 4 ? `<button onclick="go(3)">3명으로 시작</button>` : ''}
+      <button onclick="joinSim()" ${G.joined >= 4 ? 'disabled' : ''}>참가자 접속 시뮬레이션</button>
+      <button class="${G.admin ? 'on' : ''}" onclick="G.admin=!G.admin;render()">관리자 모드 ${G.admin ? '끄기' : '켜기'}</button>
+    </div>`;
+}
+
+function prologue(){
+  const shown = PRO.slice(0, G.pre + 1).map(t => `<p>${t}</p>`).join('');
+  const last = G.pre >= PRO.length - 1;
+  return `<h1>프롤로그</h1><div class="card">${shown}</div>
+    <div class="row">
+      ${last ? `<button onclick="G.scr='game';render()">수색 시작</button>` : `<button onclick="G.pre++;render()">다음</button>`}
+      <button onclick="G.scr='game';render()">건너뛰기</button>
+    </div>`;
+}
+
+function scene(r){
+  const bg = '<rect width="320" height="200" fill="#14110f"/>';
+  if (r === 'R1') return `<svg class="scene" viewBox="0 0 320 200">${bg}
+    <polygon points="30,62 160,18 290,62" fill="#1d1816"/><rect x="40" y="62" width="240" height="138" fill="#241d1a"/>
+    <rect x="60" y="100" width="80" height="70" fill="#3a2f2a" stroke="#8a7a5a"/><line x1="100" y1="100" x2="100" y2="60" stroke="#8a7a5a"/>
+    <rect x="210" y="40" width="90" height="70" fill="#4a4138" stroke="#9b8f7a"/><line x1="220" y1="60" x2="290" y2="60" stroke="#9b8f7a"/><line x1="220" y1="78" x2="280" y2="78" stroke="#9b8f7a"/></svg>`;
+  if (r === 'R2') return `<svg class="scene" viewBox="0 0 320 200">${bg}
+    <polygon points="0,40 160,0 320,40 320,200 0,200" fill="#1f1a17"/>
+    <rect x="30" y="50" width="110" height="80" fill="#2e2722" stroke="#8a7a5a"/><path d="M40 70 H130 M40 90 H130 M70 60 V120" stroke="#6f6252"/>
+    <rect x="170" y="60" width="70" height="60" fill="#d9d2c3" opacity=".85"/>
+    <rect x="250" y="120" width="60" height="55" fill="#3a2f2a" stroke="#8a7a5a"/><path d="M280 132 V162 M265 147 H295" stroke="#8a1f1f" stroke-width="5"/>
+    <rect x="10" y="150" width="300" height="20" fill="#2e2722"/></svg>`;
+  if (r === 'R3') return `<svg class="scene" viewBox="0 0 320 200">${bg}
+    <rect x="0" y="0" width="320" height="200" fill="#17110f"/>
+    <rect x="100" y="110" width="130" height="70" fill="#2b2421" stroke="#6f6252"/>
+    ${[115,145,175,205].map(x => `<rect x="${x-4}" y="86" width="8" height="26" fill="#d9d2c3"/><circle cx="${x}" cy="82" r="4" fill="#b8975a" opacity=".7"/>`).join('')}
+    <rect x="15" y="150" width="70" height="40" fill="#d9d2c3" opacity=".6"/>
+    <rect x="230" y="30" width="75" height="55" fill="#3a2f2a" stroke="#8a7a5a"/></svg>`;
+  return `<svg class="scene" viewBox="0 0 320 200"><rect width="320" height="200" fill="#0a0908"/>
+    <path d="M0 200 V80 Q160 -20 320 80 V200 Z" fill="#14110f" stroke="#2a2423"/>
+    <rect x="110" y="55" width="100" height="100" fill="#3a3530" stroke="#8a7a5a"/><circle cx="160" cy="105" r="18" fill="none" stroke="#b8975a"/><circle cx="160" cy="105" r="3" fill="#b8975a"/></svg>`;
+}
+
+function game(){
+  const me = G.me;
+  const tabs = ['R1','R2','R3','R4'].map(r => `<button class="${G.room===r?'on':''}" ${roomOk(r)?'':'disabled'} onclick="G.room='${r}';G.pz=null;G.pzMsg='';render()">${ROOMS[r]}${roomOk(r)?'':' · 잠김'}</button>`).join('');
+  const hsSvg = HS[G.room].map(h => {
+    const cls = `hs ${hsDone(h)?'done':''} ${hsLocked(h)?'lock':''}`;
+    const click = hsLocked(h) ? '' : `onclick="hit(HS_BY['${h.id}'])"`;
+    return `<g class="${cls}" ${click}><rect x="${h.x}" y="${h.y}" width="${h.w}" height="${h.h}"/><text x="${h.x+4}" y="${h.y+13}">${h.t}</text></g>`;
+  }).join('');
+  const svg = scene(G.room).replace('</svg>', `${hsSvg}</svg>`);
+
+  let puzzle = '';
+  if (G.pz === 'map') puzzle = `<div class="tag">발자국이 끊기지 않는 길을 고르세요.</div>
+    <button onclick="mapAns(0)">서쪽 능선</button><button onclick="mapAns(1)">동쪽 제단 방면</button><button onclick="mapAns(2)">북쪽 계곡</button>`;
+  if (G.pz === 'candle') puzzle = `<div class="tag">의식에 맞춰 촛불을 켜세요.</div>
+    <div class="row">${[0,1,2,3].map(i => `<button class="${G.cands[i]?'on':''}" onclick="toggleCand(${i})">촛불 ${i+1}</button>`).join('')}</div>
+    <button onclick="candleAns()">점화</button>`;
+  if (G.pz === 'safe') puzzle = `<div class="tag">교신 시각 네 자리를 입력하세요.</div>
+    <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="0000"><button onclick="safeAns()">확인</button></div>`;
+
+  const notebook = G.got.map(k => `<div class="card">${txt(k, me)}</div>`).join('') || '<div class="card locked">아직 단서가 없습니다.</div>';
+
+  let hub = '';
+  if (G.phase >= 2 && !G.ended){
+    hub = `<h2>지목</h2><div class="sub">이 중 한 명은 이미 씌어 있습니다. 한 번만 지목할 수 있습니다.</div>
+      <div class="row">${[0,1,2,3].map(i => `<button onclick="accuse(${i})">${NAMES[i]}</button>`).join('')}</div>`;
+  }
+  const adminH = G.admin ? `<div class="admin">
+      <div class="tag">관리자 QC · 귀신: ${NAMES[G.ghost]}${G.n===3?' (NPC)':''} · 단계 ${G.phase} · 혼선: ${Object.keys(G.vic).map(k => k+'→'+NAMES[G.vic[k]].split(' ')[0]).join(', ')}</div>
+      <div class="row">${G.chars.map(c => `<button class="${c===G.me?'on':''}" onclick="G.me=${c};render()">${NAMES[c].split(' ')[0]}</button>`).join('')}</div>
+      <div class="log">${G.log.slice(0,8).map(t => `<div>· ${t}</div>`).join('')}</div></div>` : '';
+
+  return `<h1>${ROOMS[G.room]}</h1>
+    <p class="sub">${NAMES[me]} · ${G.phase===1?'1막 · 선발대를 찾아라':'2막 · 살아서 나가라'}</p>
+    <div class="row">${tabs}</div>
+    ${svg}
+    <div class="panel"><div class="msg">${G.pzMsg}</div>${puzzle}</div>
+    <h2>수첩</h2>${notebook}
+    ${hub}
+    ${adminH}`;
+}
+
+function ending(){
+  const gName = NAMES[G.ghost];
+  return G.ended === 'escape'
+    ? `<h1>탈출</h1><div class="card">소리가 잦아들고 빛이 돌아온다. 빙의된 자는 ${gName}이었다.</div>`
+    : `<h1>나쁜 엔딩</h1><div class="card conf">지목이 틀렸다. 빙의된 자는 ${gName}이었다.</div>`;
+}
+
+const HS_BY = {};
+for (const r in HS) for (const h of HS[r]) HS_BY[h.id] = h;
+
+function render(){
+  const app = document.getElementById('app');
+  let h;
+  if (G.scr === 'lobby') h = lobby();
+  else if (G.scr === 'prologue') h = prologue();
+  else if (G.scr === 'end') h = ending() + `<div class="row"><button onclick="G=Object.assign({},G,{scr:'lobby',joined:0,code:mkCode(),ended:null});render()">처음으로</button></div>`;
+  else h = game();
+  app.innerHTML = h;
+  if (G.scr === 'lobby') drawQR();
+}
+render();
+</script>
+</body>
+</html>
