@@ -44,7 +44,8 @@ input{font:inherit;background:transparent;color:var(--bone);border:1px solid var
 <body>
 <div id="app"></div>
 <script>
-const NAMES = ['이도윤 소대장', '한서준 무전병', '오지안 의무병', '배상우 정찰병'];
+const CHAR = ['이도윤 소대장', '한서준 무전병', '오지안 의무병', '배상우 정찰병'];
+let NAMES = [...CHAR];
 const ROOMS = {R1:'마을 입구 초소', R2:'본부 막사', R3:'제단 방', R4:'지하 숨김방'};
 const CLUES = {
   C01:{room:'R1', text:'마지막 교신 시각은 02시 14분이다.', conf:'02시 41분이다.'},
@@ -66,7 +67,7 @@ const HS = {
 };
 const PRO = ['1972년 가을. 로미오 포인트로 선발대가 먼저 들어갔다.', '그리고 교신이 끊겼다.', '본부는 수색대를 보냈다. 당신들이다.', '마을 입구의 무전기는 아직 켜져 있다. 안개는 걷히지 않는다.'];
 
-let G = {scr:'lobby', code:mkCode(), joined:0, admin:false, n:0, chars:[], ghost:-1, me:0, vic:{}, got:[], phase:1, room:'R1', pz:null, pzMsg:'', cands:[false,false,false,false], pre:0, ended:null, log:[]};
+let G = {names:[], scr:'lobby', code:mkCode(), joined:0, admin:false, n:0, chars:[], ghost:-1, me:0, vic:{}, got:[], phase:1, room:'R1', pz:null, pzMsg:'', cands:[false,false,false,false], pre:0, ended:null, log:[]};
 let AC = null;
 
 function mkCode(){ const s='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r=''; for(let i=0;i<5;i++) r+=s[Math.floor(Math.random()*s.length)]; return r; }
@@ -80,12 +81,15 @@ function startGame(n){
   const players = G.chars.filter(c => c !== G.ghost);
   G.vic = {};
   for (const k in CLUES) if (CLUES[k].conf) G.vic[k] = players[Math.floor(Math.random()*players.length)];
+  NAMES = [...CHAR];
+  const pool = [...G.names].sort(() => Math.random() - .5);
+  G.chars.forEach((c, i) => { NAMES[c] = pool[i] || ('참가자 ' + (i+1)); });
   G.me = G.chars[0];
   G.got = []; G.phase = 1; G.room = 'R1'; G.pz = null; G.pzMsg = ''; G.ended = null; G.log = [];
   addLog(n === 3 ? '3명 진행. 빈 자리는 NPC가 맡고, NPC가 귀신입니다.' : '4명 진행. 귀신은 참가자 중 한 명입니다.');
 }
 function go(n){ startGame(n); G.scr = 'prologue'; G.pre = 0; render(); }
-function joinSim(){ if (G.joined >= 4) return; G.joined++; if (G.joined === 4) setTimeout(() => { if (G.scr === 'lobby') go(4); }, 800); render(); }
+function joinSim(){ if (G.joined >= 4) return; let n = ((document.getElementById('nick') || {}).value || '').trim().slice(0, 6) || ('참가자' + (G.joined + 1)); if (G.names.includes(n)) n += '2'; G.names.push(n); G.joined++; if (G.joined === 4) setTimeout(() => { if (G.scr === 'lobby') go(4); }, 800); render(); }
 
 function fx(kind){
   const b = document.body;
@@ -155,7 +159,7 @@ function hit(h){
 }
 function mapAns(i){
   if (i === 1){ collect('C03'); G.pzMsg = txt('C03', G.me); }
-  else { G.pzMsg = '발자국이 그 길에서 끊긴다. 다른 길이다.'; }
+  else { G.pzMsg = '불탄 집이 길을 막고 있다. 다른 길이다.'; }
   render();
 }
 function toggleCand(i){ G.cands[i] = !G.cands[i]; render(); }
@@ -189,7 +193,7 @@ function drawQR(){
 }
 
 function lobby(){
-  const slots = [0,1,2,3].map(i => `<div class="card ${i < G.joined ? '' : 'locked'}">${i < G.joined ? '참가자 ' + (i+1) : '빈 자리'}</div>`).join('');
+  const slots = [0,1,2,3].map(i => `<div class="card ${i < G.joined ? '' : 'locked'}">${i < G.joined ? G.names[i] : '빈 자리'}</div>`).join('');
   return `<h1>로미오 포인트</h1>
     <p class="sub">호스트 화면 · 참가자를 기다리는 중</p>
     <div class="qrbox"><div id="qr"></div><div class="code">${G.code}</div></div>
@@ -197,7 +201,7 @@ function lobby(){
     <h2>접속 ${G.joined}/4</h2>${slots}
     <div class="row">
       ${G.joined >= 3 && G.joined < 4 ? `<button onclick="go(3)">3명으로 시작</button>` : ''}
-      <button onclick="joinSim()" ${G.joined >= 4 ? 'disabled' : ''}>참가자 접속 시뮬레이션</button>
+      <input id="nick" maxlength="6" placeholder="닉네임 1~6자"><button onclick="joinSim()" ${G.joined >= 4 ? 'disabled' : ''}>접속</button>
       <button class="${G.admin ? 'on' : ''}" onclick="G.admin=!G.admin;render()">관리자 모드 ${G.admin ? '끄기' : '켜기'}</button>
     </div>`;
 }
@@ -246,9 +250,9 @@ function game(){
   const svg = scene(G.room).replace('</svg>', `${hsSvg}</svg>`);
 
   let puzzle = '';
-  if (G.pz === 'map') puzzle = `<div class="tag">발자국이 끊기지 않는 길을 고르세요.</div>
+  if (G.pz === 'map') puzzle = `<div class="tag">불탄 집을 피해 제단으로 가는 길을 고르세요.</div>
     <button onclick="mapAns(0)">서쪽 능선</button><button onclick="mapAns(1)">동쪽 제단 방면</button><button onclick="mapAns(2)">북쪽 계곡</button>`;
-  if (G.pz === 'candle') puzzle = `<div class="tag">의식에 맞춰 촛불을 켜세요.</div>
+  if (G.pz === 'candle') puzzle = `<div class="tag">의식에는 촛불 세 개만 켜야 합니다. 네 번째는 꺼진 채 남겨 두세요.</div>
     <div class="row">${[0,1,2,3].map(i => `<button class="${G.cands[i]?'on':''}" onclick="toggleCand(${i})">촛불 ${i+1}</button>`).join('')}</div>
     <button onclick="candleAns()">점화</button>`;
   if (G.pz === 'safe') puzzle = `<div class="tag">교신 시각 네 자리를 입력하세요.</div>
